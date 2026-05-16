@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ bias.name }} — Mind the Gap</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0D0F14;
+    --surface: #151820;
+    --surface2: #1C2030;
+    --border: #242836;
+    --text: #E8EAF0;
+    --muted: #6B7280;
+    --accent: {{ bias.color }};
+    --accent-dim: {{ bias.color }}22;
+    --accent-mid: {{ bias.color }}44;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+  }
+  /* ── BACKGROUND CANVAS ── */
+  .bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+  .bg::after {
+    content: '';
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
+  .bg::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 60% 30%, transparent 30%, rgba(13,15,20,0.65) 100%);
+    z-index: 1;
+  }
+  .orb { position: absolute; border-radius: 50%; filter: blur(120px); }
+  @keyframes orbA { 0%,100%{transform:translate(0,0) scale(1)} 50%{transform:translate(50px,40px) scale(1.1)} }
+  @keyframes orbB { 0%,100%{transform:translate(0,0) scale(1)} 50%{transform:translate(-40px,60px) scale(0.9)} }
+
+  /* ── NAV ── */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0;
+    height: 56px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 2rem;
+    background: rgba(13,15,20,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    z-index: 100;
+  }
+  .nav-brand { font-family: 'DM Serif Display', serif; font-size: 1.1rem; color: var(--accent); text-decoration: none; }
+  .nav-progress { display: flex; align-items: center; gap: 0.5rem; font-family: 'Space Mono', monospace; font-size: 0.72rem; color: var(--muted); }
+  .nav-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); transition: all 0.3s; }
+  .nav-dot.active { background: var(--accent); }
+  .nav-dot.done { background: var(--accent); opacity: 0.4; }
+
+  .progress-bar { position: fixed; top: 56px; left: 0; right: 0; height: 3px; background: var(--border); z-index: 99; }
+  .progress-fill { height: 100%; background: var(--accent); transition: width 0.5s ease; width: {{ ((lesson_num - 1) / total * 100) | int }}%; }
+
+  main { position: relative; z-index: 1; padding: 80px 2rem 4rem; max-width: 1100px; margin: 0 auto; }
+
+  /* ── BIAS HEADER ── */
+  .bias-header {
+    display: flex; align-items: center; gap: 1.2rem;
+    margin-bottom: 2rem;
+    padding: 1.4rem 1.8rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    animation: slideIn 0.5s ease;
+  }
+  .bias-icon { font-size: 2.6rem; line-height: 1; flex-shrink: 0; }
+  .bias-meta { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.3rem; }
+  .bias-num { font-family: 'Space Mono', monospace; font-size: 0.65rem; color: var(--accent); background: var(--accent-dim); padding: 0.15rem 0.5rem; border-radius: 4px; letter-spacing: 0.1em; text-transform: uppercase; }
+  .bias-name { font-family: 'DM Serif Display', serif; font-size: clamp(1.5rem, 4vw, 2.2rem); line-height: 1.1; }
+  .bias-tagline { color: var(--muted); font-size: 0.9rem; margin-top: 0.2rem; }
+
+  /* ── STEP TABS ── */
+  .step-tabs { display: flex; gap: 0; margin-bottom: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .step-tab { flex: 1; padding: 0.85rem 1rem; text-align: center; font-family: 'Space Mono', monospace; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); background: transparent; border: none; cursor: pointer; transition: all 0.2s; border-right: 1px solid var(--border); }
+  .step-tab:last-child { border-right: none; }
+  .step-tab.active { background: var(--accent-dim); color: var(--accent); }
+  .step-tab.unlocked:hover:not(.active) { background: var(--surface2); color: var(--text); }
+  .step-tab.locked { cursor: not-allowed; opacity: 0.4; }
+
+  .step-panel { display: none; animation: fadeIn 0.35s ease; }
+  .step-panel.active { display: block; }
+
+  /* ── VISUAL DIAGRAM (See It) ── */
+  .vis-diagram {
+    margin-bottom: 1.5rem;
+    border-radius: 10px;
+    border: 1px solid var(--accent-mid);
+    background: var(--surface);
+    overflow: hidden;
+    animation: fadeIn 0.4s ease;
+  }
+  .vis-header {
+    padding: 0.55rem 1.2rem;
+    background: var(--accent-dim);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    border-bottom: 1px solid var(--accent-mid);
+  }
+  .vis-body { padding: 1.4rem 1.6rem; }
+
+  /* Filter funnel (confirmation bias) */
+  .filter-demo { display: flex; align-items: center; gap: 1.2rem; }
+  .filter-side { flex: 1; text-align: center; }
+  .filter-label { font-family: 'Space Mono', monospace; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 0.6rem; }
+  .filter-dots { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-bottom: 0.4rem; }
+  .fdot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+  .fdot.neg { background: #FD7272; }
+  .fdot.pos { background: #55EFC4; }
+  .fdot.pos-ghost { background: #55EFC411; border: 1px dashed #55EFC455; }
+  .filter-mid { text-align: center; flex-shrink: 0; padding: 0 0.5rem; }
+  .filter-mid-icon { font-size: 1.6rem; }
+  .filter-mid-label { font-family: 'Space Mono', monospace; font-size: 0.58rem; color: var(--accent); text-transform: uppercase; margin-top: 0.3rem; }
+  .filter-mid-arrow { font-size: 1.5rem; color: var(--accent); }
+  .filter-articles { display: flex; flex-direction: column; gap: 5px; text-align: left; }
+  .farticle { background: #FD727218; border: 1px solid #FD727255; border-radius: 5px; padding: 0.3rem 0.6rem; font-size: 0.72rem; color: #FD7272; }
+
+  /* Compare two sides (false consensus) */
+  .compare-split { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.8rem; align-items: center; }
+  .compare-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; text-align: center; }
+  .compare-icon { font-size: 2rem; margin-bottom: 0.4rem; }
+  .compare-name { font-family: 'Space Mono', monospace; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); margin-bottom: 0.6rem; }
+  .compare-traits { display: flex; flex-direction: column; gap: 4px; }
+  .ctrait { font-size: 0.75rem; background: var(--surface); border-radius: 4px; padding: 0.22rem 0.5rem; color: var(--muted); }
+  .compare-middle { text-align: center; }
+  .overlap-pct { font-family: 'DM Serif Display', serif; font-size: 2.2rem; color: #FD7272; display: block; line-height: 1; }
+  .overlap-label { font-family: 'Space Mono', monospace; font-size: 0.6rem; color: var(--muted); text-transform: uppercase; }
+
+  /* Timeline (primacy / recency) */
+  .timeline-vis { display: flex; gap: 0.5rem; align-items: flex-end; }
+  .t-step { flex: 1; border-radius: 6px; background: var(--surface2); border: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; padding: 0.5rem 0.2rem 0.6rem; gap: 0.2rem; }
+  .t-step-icon { font-size: 1rem; }
+  .t-step-num { font-family: 'Space Mono', monospace; font-size: 0.58rem; color: var(--muted); }
+  .t-step-label { font-size: 0.6rem; font-family: 'Space Mono', monospace; color: var(--muted); text-align: center; line-height: 1.3; margin-top: 0.2rem; }
+  .t-step.highlight { background: var(--accent-dim); border-color: var(--accent); flex: 2.5; }
+  .t-step.highlight .t-step-num, .t-step.highlight .t-step-label { color: var(--accent); }
+  .t-step.highlight .t-step-icon { font-size: 1.6rem; }
+  .t-step.crash { background: #dc262618; border-color: #dc2626; flex: 2.5; }
+  .t-step.crash .t-step-num, .t-step.crash .t-step-label { color: #dc2626; }
+  .t-step.crash .t-step-icon { font-size: 1.6rem; }
+  .t-step.good { background: #16a34a18; border-color: #16a34a55; }
+  .t-step.good .t-step-num { color: #16a34a; }
+
+  /* Score cards (implicit bias) */
+  .score-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .score-card { border-radius: 6px; padding: 0.7rem 0.9rem; display: flex; align-items: center; justify-content: space-between; border: 1px solid; }
+  .score-name { font-size: 0.82rem; color: var(--text); }
+  .score-num { font-family: 'DM Serif Display', serif; font-size: 1.5rem; }
+  .score-tag { font-family: 'Space Mono', monospace; font-size: 0.58rem; text-transform: uppercase; margin-top: 0.1rem; }
+  .score-card.high { background: #16a34a18; border-color: #16a34a; }
+  .score-card.high .score-num { color: #16a34a; }
+  .score-card.high .score-tag { color: #16a34a99; }
+  .score-card.mid { background: #F7B73118; border-color: #F7B731; }
+  .score-card.mid .score-num { color: #F7B731; }
+  .score-card.mid .score-tag { color: #F7B73199; }
+  .score-card.low { background: #dc262618; border-color: #dc2626; }
+  .score-card.low .score-num { color: #dc2626; }
+  .score-card.low .score-tag { color: #dc262699; }
+  .score-note { grid-column: 1 / -1; text-align: center; font-family: 'Space Mono', monospace; font-size: 0.68rem; color: var(--muted); margin-top: 0.2rem; }
+
+  /* Subscription calendar (sunk cost) */
+  .sunk-grid { display: flex; flex-direction: column; gap: 0.45rem; }
+  .sunk-months { display: flex; gap: 3px; padding-left: 64px; margin-bottom: 0.1rem; }
+  .sunk-month-lbl { flex: 1; font-family: 'Space Mono', monospace; font-size: 0.52rem; color: var(--muted); text-align: center; }
+  .sunk-row { display: flex; gap: 3px; align-items: center; }
+  .sunk-row-lbl { font-family: 'Space Mono', monospace; font-size: 0.6rem; color: var(--muted); width: 60px; flex-shrink: 0; text-align: right; padding-right: 0.5rem; }
+  .sunk-cell { flex: 1; height: 26px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; border: 1px solid var(--border); background: var(--surface2); }
+  .sunk-cell.paid { background: #dc262618; border-color: #dc262655; }
+  .sunk-cell.used-hi { background: #16a34a44; border-color: #16a34a; }
+  .sunk-cell.used-lo { background: #16a34a18; border-color: #16a34a55; }
+  .sunk-cell.empty { background: var(--surface2); border-color: var(--border); }
+
+  /* ── SEE IT GRID ── */
+  .see-it-grid { display: grid; grid-template-columns: 1fr 320px; gap: 1.2rem; }
+  @media(max-width: 768px) { .see-it-grid { grid-template-columns: 1fr; } .compare-split { grid-template-columns: 1fr; } .score-grid { grid-template-columns: 1fr; } .filter-demo { flex-direction: column; } .timeline-vis { gap: 0.25rem; } }
+
+  .scenario-box { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.4rem; }
+  .scenario-headline { font-family: 'DM Serif Display', serif; font-size: 1rem; margin-bottom: 0.8rem; color: var(--text); line-height: 1.4; }
+  .scenario-lead { color: var(--muted); font-size: 0.85rem; margin-bottom: 0.8rem; line-height: 1.5; }
+  .scenario-items { list-style: none; display: flex; flex-direction: column; gap: 0.4rem; }
+  .scenario-items li { background: var(--surface2); border: 1px solid var(--border); border-left: 3px solid var(--accent-mid); border-radius: 5px; padding: 0.55rem 0.8rem; font-size: 0.85rem; line-height: 1.4; transition: border-color 0.2s; }
+  .scenario-items li:hover { border-left-color: var(--accent); }
+
+  .prompt-box { background: var(--surface); border: 1px solid var(--accent-mid); border-radius: 8px; padding: 1.4rem; display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; }
+  .prompt-icon { font-size: 1.8rem; }
+  .prompt-title { font-family: 'Space Mono', monospace; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); margin-bottom: 0.4rem; }
+  .prompt-text { font-size: 0.88rem; line-height: 1.65; color: var(--text); }
+  .btn-next-step { width: 100%; background: var(--accent); color: #0D0F14; border: none; border-radius: 6px; padding: 0.8rem 1.2rem; font-family: 'Space Mono', monospace; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; }
+  .btn-next-step:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0,0,0,0.3); }
+
+  /* ── NAME IT ── */
+  .name-it-layout { display: flex; flex-direction: column; gap: 1rem; }
+  .reveal-banner { background: var(--accent-dim); border: 1px solid var(--accent-mid); border-radius: 8px; padding: 1.3rem 1.8rem; }
+  .reveal-label { font-family: 'Space Mono', monospace; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--accent); margin-bottom: 0.4rem; }
+  .reveal-text { font-family: 'DM Serif Display', serif; font-size: 1.25rem; line-height: 1.4; }
+
+  /* Mechanism flow */
+  .mech-flow { display: flex; align-items: stretch; gap: 0; }
+  .mech-step { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.2rem 1rem; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; }
+  .mech-arrow { display: flex; align-items: center; justify-content: center; padding: 0 0.4rem; color: var(--accent); font-size: 1.4rem; flex-shrink: 0; }
+  .mech-icon { font-size: 1.8rem; }
+  .mech-label { font-family: 'Space Mono', monospace; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+  .mech-text { font-size: 0.8rem; color: var(--muted); line-height: 1.5; }
+  @media(max-width: 700px) { .mech-flow { flex-direction: column; } .mech-arrow { transform: rotate(90deg); } }
+
+  .definition-block { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.2rem; }
+  .def-label { font-family: 'Space Mono', monospace; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); margin-bottom: 0.4rem; }
+  .def-text { font-size: 0.85rem; line-height: 1.65; color: var(--text); }
+
+  .rule-bar { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 8px; padding: 1rem 1.4rem; font-family: 'Space Mono', monospace; font-size: 0.8rem; color: var(--text); line-height: 1.6; }
+  .rule-bar strong { color: var(--accent); }
+
+  /* ── PRACTICE ── */
+  .practice-layout { display: flex; flex-direction: column; gap: 1.3rem; }
+  .practice-scenario { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.3rem; }
+  .practice-scenario-label { font-family: 'Space Mono', monospace; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 0.6rem; }
+  .practice-scenario p { font-size: 0.9rem; line-height: 1.72; }
+  .practice-question { font-family: 'DM Serif Display', serif; font-size: 1.1rem; }
+  .options-list { display: flex; flex-direction: column; gap: 0.6rem; }
+  .option-btn { display: flex; align-items: flex-start; gap: 0.8rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.9rem 1.1rem; cursor: pointer; text-align: left; transition: all 0.2s; font-size: 0.88rem; color: var(--text); font-family: 'DM Sans', sans-serif; width: 100%; }
+  .option-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-dim); }
+  .option-btn .opt-letter { font-family: 'Space Mono', monospace; font-size: 0.72rem; color: var(--muted); padding: 0.12rem 0.38rem; border: 1px solid var(--border); border-radius: 4px; flex-shrink: 0; margin-top: 0.1rem; }
+  .option-btn.correct { background: #16a34a22; border-color: #16a34a; }
+  .option-btn.correct .opt-letter { background: #16a34a; color: #fff; border-color: #16a34a; }
+  .option-btn.wrong { background: #dc262622; border-color: #dc2626; }
+  .option-btn.wrong .opt-letter { background: #dc2626; color: #fff; border-color: #dc2626; }
+  .option-btn:disabled { cursor: default; }
+
+  .feedback-box { display: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.1rem 1.4rem; }
+  .feedback-box.show { display: block; animation: fadeIn 0.3s ease; }
+  .feedback-result { font-family: 'Space Mono', monospace; font-size: 0.78rem; margin-bottom: 0.4rem; }
+  .feedback-result.correct-text { color: #16a34a; }
+  .feedback-result.wrong-text { color: #dc2626; }
+  .feedback-explanation { font-size: 0.85rem; line-height: 1.65; color: var(--text); }
+
+  /* ── NAV BUTTONS ── */
+  .nav-btns { display: flex; justify-content: space-between; align-items: center; margin-top: 2.5rem; padding-top: 1.8rem; border-top: 1px solid var(--border); }
+  .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: 6px; padding: 0.65rem 1.3rem; font-family: 'Space Mono', monospace; font-size: 0.73rem; text-transform: uppercase; cursor: pointer; transition: all 0.2s; text-decoration: none; }
+  .btn-outline:hover { border-color: var(--text); color: var(--text); }
+  .btn-primary { background: var(--accent); color: #0D0F14; border: none; border-radius: 6px; padding: 0.75rem 1.8rem; font-family: 'Space Mono', monospace; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; text-decoration: none; display: inline-block; }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0,0,0,0.3); }
+
+  @keyframes slideIn { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+
+<div class="bg">
+  <div class="orb" style="width:800px;height:800px;top:-300px;right:-250px;background:radial-gradient(circle,var(--accent-mid) 0%,transparent 65%);animation:orbA 22s ease-in-out infinite;"></div>
+  <div class="orb" style="width:550px;height:550px;bottom:-200px;left:-150px;background:radial-gradient(circle,var(--accent-dim) 0%,transparent 65%);animation:orbB 28s ease-in-out infinite;animation-delay:-12s;"></div>
+</div>
+
+<nav>
+  <a href="/" class="nav-brand">Mind the Gap</a>
+  <div class="nav-progress">
+    {% for i in range(1, total + 1) %}
+      <div class="nav-dot {% if i < lesson_num %}done{% elif i == lesson_num %}active{% endif %}"></div>
+    {% endfor %}
+    <span style="margin-left:0.5rem">{{ lesson_num }}/{{ total }}</span>
+  </div>
+</nav>
+<div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+
+<main>
+  <!-- Bias Header -->
+  <div class="bias-header">
+    <div class="bias-icon">{{ bias.icon }}</div>
+    <div>
+      <div class="bias-meta">
+        <span class="bias-num">{{ lesson_num }} of {{ total }}</span>
+        <span class="bias-num">Lesson</span>
+      </div>
+      <h1 class="bias-name">{{ bias.name }}</h1>
+      <p class="bias-tagline">{{ bias.tagline }}</p>
+    </div>
+  </div>
+
+  <!-- Step Tabs -->
+  <div class="step-tabs">
+    <button class="step-tab active" id="tab-1" onclick="goStep(1)">👁️ See It</button>
+    <button class="step-tab locked" id="tab-2" onclick="goStep(2)">💡 Name It</button>
+    <button class="step-tab locked" id="tab-3" onclick="goStep(3)">✏️ Practice</button>
+  </div>
+
+  <!-- ═══════════════════════ STEP 1: SEE IT ═══════════════════════ -->
+  <div class="step-panel active" id="panel-1">
+
+    <!-- Per-bias visual diagram -->
+    <div class="vis-diagram">
+      <div class="vis-header">📊 What's Actually Happening — At a Glance</div>
+      <div class="vis-body">
+
+        {% if bias.slug == 'confirmation-bias' %}
+        <div class="filter-demo">
+          <div class="filter-side">
+            <div class="filter-label">Reality: All Research</div>
+            <div class="filter-dots">
+              <span class="fdot neg"></span><span class="fdot neg"></span><span class="fdot neg"></span><span class="fdot neg"></span>
+              <span class="fdot pos"></span><span class="fdot pos"></span><span class="fdot pos"></span><span class="fdot pos"></span><span class="fdot pos"></span><span class="fdot pos"></span><span class="fdot pos"></span><span class="fdot pos"></span>
+            </div>
+            <div style="font-size:0.7rem;color:var(--muted);font-family:'Space Mono';">4 negative · 8 positive</div>
+          </div>
+          <div class="filter-mid">
+            <div class="filter-mid-icon">🤖</div>
+            <div class="filter-mid-label">Algorithm<br>Learns<br>Your Clicks</div>
+            <div class="filter-mid-arrow">→</div>
+          </div>
+          <div class="filter-side">
+            <div class="filter-label">What You See</div>
+            <div class="filter-articles">
+              <div class="farticle">☕ Coffee Linked to Heart Problems</div>
+              <div class="farticle">☕ 5 Reasons Coffee Hurts You</div>
+              <div class="farticle">☕ Doctors Warn About Coffee</div>
+            </div>
+            <div style="font-size:0.7rem;color:#FD7272;font-family:'Space Mono';margin-top:0.4rem;">Only negatives shown</div>
+          </div>
+        </div>
+
+        {% elif bias.slug == 'false-consensus-bias' %}
+        <div class="compare-split">
+          <div class="compare-card">
+            <div class="compare-icon">🧑‍💻</div>
+            <div class="compare-name">Designer's World</div>
+            <div class="compare-traits">
+              <div class="ctrait">Power user</div>
+              <div class="ctrait">Knows shortcuts</div>
+              <div class="ctrait">Reads docs</div>
+              <div class="ctrait">Skips tutorials</div>
+            </div>
+          </div>
+          <div class="compare-middle">
+            <span class="overlap-pct">~5%</span>
+            <span class="overlap-label">overlap</span>
+          </div>
+          <div class="compare-card">
+            <div class="compare-icon">👥</div>
+            <div class="compare-name">Real Users</div>
+            <div class="compare-traits">
+              <div class="ctrait">Diverse skill levels</div>
+              <div class="ctrait">Need onboarding</div>
+              <div class="ctrait">Different workflows</div>
+              <div class="ctrait">Ask for help</div>
+            </div>
+          </div>
+        </div>
+
+        {% elif bias.slug == 'primacy-bias' %}
+        <div>
+          <div style="font-family:'Space Mono';font-size:0.62rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:0.7rem;">5-step user journey — which step carries the most weight?</div>
+          <div class="timeline-vis">
+            <div class="t-step highlight">
+              <div class="t-step-icon">✨</div>
+              <div class="t-step-num">Step 1</div>
+              <div class="t-step-label">First Impression<br>Sets the Lens</div>
+            </div>
+            <div class="t-step">
+              <div class="t-step-icon">2</div>
+              <div class="t-step-num">Step 2</div>
+              <div class="t-step-label">Viewed through<br>Step 1's frame</div>
+            </div>
+            <div class="t-step">
+              <div class="t-step-icon">3</div>
+              <div class="t-step-num">Step 3</div>
+              <div class="t-step-label">Viewed through<br>Step 1's frame</div>
+            </div>
+            <div class="t-step">
+              <div class="t-step-icon">4</div>
+              <div class="t-step-num">Step 4</div>
+              <div class="t-step-label">Viewed through<br>Step 1's frame</div>
+            </div>
+            <div class="t-step">
+              <div class="t-step-icon">5</div>
+              <div class="t-step-num">Step 5</div>
+              <div class="t-step-label">Viewed through<br>Step 1's frame</div>
+            </div>
+          </div>
+          <div style="margin-top:0.8rem;display:flex;gap:1rem;font-family:'Space Mono';font-size:0.6rem;">
+            <span style="color:var(--accent);">⬛ Version A: No splash → 3.1★</span>
+            <span style="color:var(--muted);">⬛ Version B: 2s animated logo → 4.4★</span>
+            <span style="color:var(--muted);">Same features. Same data.</span>
+          </div>
+        </div>
+
+        {% elif bias.slug == 'recency-bias' %}
+        <div>
+          <div style="font-family:'Space Mono';font-size:0.62rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:0.7rem;">20-step checkout — what does the user remember?</div>
+          <div class="timeline-vis">
+            <div class="t-step good" style="flex:1;">
+              <div class="t-step-icon">✅</div>
+              <div class="t-step-num">1–5</div>
+              <div class="t-step-label">Smooth</div>
+            </div>
+            <div class="t-step good" style="flex:1;">
+              <div class="t-step-icon">✅</div>
+              <div class="t-step-num">6–10</div>
+              <div class="t-step-label">Smooth</div>
+            </div>
+            <div class="t-step good" style="flex:1;">
+              <div class="t-step-icon">✅</div>
+              <div class="t-step-num">11–15</div>
+              <div class="t-step-label">Smooth</div>
+            </div>
+            <div class="t-step good" style="flex:1;">
+              <div class="t-step-icon">✅</div>
+              <div class="t-step-num">16–19</div>
+              <div class="t-step-label">Smooth</div>
+            </div>
+            <div class="t-step crash" style="flex:2;">
+              <div class="t-step-icon">💥</div>
+              <div class="t-step-num">Step 20</div>
+              <div class="t-step-label">Error — "Something<br>went wrong"<br>→ ⭐ 1 star review</div>
+            </div>
+          </div>
+        </div>
+
+        {% elif bias.slug == 'implicit-bias' %}
+        <div>
+          <div style="font-family:'Space Mono';font-size:0.62rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:0.7rem;">Same resume. AI scores them differently.</div>
+          <div class="score-grid">
+            <div class="score-card high">
+              <div><div class="score-name">👤 John M. (male name)</div><div class="score-tag">Strong Fit</div></div>
+              <div class="score-num">87</div>
+            </div>
+            <div class="score-card high">
+              <div><div class="score-name">👤 J. Smith (neutral)</div><div class="score-tag">Strong Fit</div></div>
+              <div class="score-num">85</div>
+            </div>
+            <div class="score-card mid">
+              <div><div class="score-name">👤 Jane M. (female name)</div><div class="score-tag">Possible Fit</div></div>
+              <div class="score-num">61</div>
+            </div>
+            <div class="score-card low">
+              <div><div class="score-name">👤 DeShawn W. (Black name)</div><div class="score-tag">Weak Fit</div></div>
+              <div class="score-num">54</div>
+            </div>
+            <div class="score-note">AI was never told about race or gender — it learned from biased data.</div>
+          </div>
+        </div>
+
+        {% elif bias.slug == 'sunk-cost-fallacy' %}
+        <div>
+          <div style="font-family:'Space Mono';font-size:0.62rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:0.8rem;">$99/year subscription — paid vs actually used</div>
+          <div class="sunk-grid">
+            <div class="sunk-months">
+              <span class="sunk-month-lbl">Jan</span><span class="sunk-month-lbl">Feb</span><span class="sunk-month-lbl">Mar</span><span class="sunk-month-lbl">Apr</span><span class="sunk-month-lbl">May</span><span class="sunk-month-lbl">Jun</span><span class="sunk-month-lbl">Jul</span><span class="sunk-month-lbl">Aug</span><span class="sunk-month-lbl">Sep</span><span class="sunk-month-lbl">Oct</span><span class="sunk-month-lbl">Nov</span><span class="sunk-month-lbl">Dec</span>
+            </div>
+            <div class="sunk-row">
+              <span class="sunk-row-lbl">💸 Paid</span>
+              <div class="sunk-cell paid">$</div><div class="sunk-cell paid">$</div><div class="sunk-cell paid">$</div><div class="sunk-cell paid">$</div><div class="sunk-cell paid">$</div><div class="sunk-cell paid">$</div><div class="sunk-cell paid">$</div><div class="sunk-cell paid">$</div><div class="sunk-cell paid">$</div><div class="sunk-cell paid">$</div><div class="sunk-cell paid">$</div><div class="sunk-cell paid">$</div>
+            </div>
+            <div class="sunk-row">
+              <span class="sunk-row-lbl">✅ Used</span>
+              <div class="sunk-cell used-hi">✓✓</div><div class="sunk-cell empty"></div><div class="sunk-cell empty"></div><div class="sunk-cell used-lo">✓</div><div class="sunk-cell empty"></div><div class="sunk-cell empty"></div><div class="sunk-cell empty"></div><div class="sunk-cell empty"></div><div class="sunk-cell empty"></div><div class="sunk-cell empty"></div><div class="sunk-cell empty"></div><div class="sunk-cell empty"></div>
+            </div>
+          </div>
+          <div style="margin-top:0.7rem;font-family:'Space Mono';font-size:0.62rem;color:#dc2626;">💬 "Can't cancel — I already paid for the year."</div>
+        </div>
+        {% endif %}
+
+      </div>
+    </div>
+
+    <!-- Scenario detail + prompt -->
+    <div class="see-it-grid">
+      <div class="scenario-box">
+        <p class="scenario-headline">{{ bias.see_it.headline }}</p>
+        <p class="scenario-lead">{{ bias.see_it.scenario }}</p>
+        <ul class="scenario-items">
+          {% for item in bias.see_it.bullets %}
+          <li>{{ item }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      <div class="prompt-box">
+        <div>
+          <div class="prompt-icon">💭</div>
+          <div class="prompt-title">Spot the Flaw</div>
+          <p class="prompt-text">{{ bias.see_it.prompt }}</p>
+        </div>
+        <button class="btn-next-step" onclick="unlockStep(2)">Reveal the Answer →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════ STEP 2: NAME IT ═══════════════════════ -->
+  <div class="step-panel" id="panel-2">
+    <div class="name-it-layout">
+
+      <div class="reveal-banner">
+        <div class="reveal-label">🔎 What's Really Happening</div>
+        <p class="reveal-text">{{ bias.name_it.reveal }}</p>
+      </div>
+
+      <!-- Visual mechanism flow (replaces text cards) -->
+      <div class="mech-flow">
+        {% if bias.slug == 'confirmation-bias' %}
+          <div class="mech-step"><div class="mech-icon">🔍</div><div class="mech-label">Trigger</div><div class="mech-text">User searches for something they already believe</div></div>
+          <div class="mech-arrow">→</div>
+          <div class="mech-step"><div class="mech-icon">🤖</div><div class="mech-label">Bias Kicks In</div><div class="mech-text">Algorithm learns click patterns, surfaces matching content</div></div>
+          <div class="mech-arrow">→</div>
+          <div class="mech-step"><div class="mech-icon">🔄</div><div class="mech-label">UX Result</div><div class="mech-text">Echo chamber forms — belief keeps reinforcing itself</div></div>
+
+        {% elif bias.slug == 'false-consensus-bias' %}
+          <div class="mech-step"><div class="mech-icon">🧑‍💻</div><div class="mech-label">Trigger</div><div class="mech-text">Designer builds for their own mental model</div></div>
+          <div class="mech-arrow">→</div>
+          <div class="mech-step"><div class="mech-icon">🚧</div><div class="mech-label">Bias Kicks In</div><div class="mech-text">Skips onboarding — assumes "everyone knows" how to use it</div></div>
+          <div class="mech-arrow">→</div>
+          <div class="mech-step"><div class="mech-icon">🚪</div><div class="mech-label">UX Result</div><div class="mech-text">70% drop-off in first minute — real users feel lost</div></div>
+
+        {% elif bias.slug == 'primacy-bias' %}
+          <div class="mech-step"><div class="mech-icon">✨</div><div class="mech-label">Trigger</div><div class="mech-text">User sees the first screen / first 10 seconds of the product</div></div>
+          <div class="mech-arrow">→</div>
+          <div class="mech-step"><div class="mech-icon">🧠</div><div class="mech-label">Bias Kicks In</div><div class="mech-text">Brain creates a frame — everything after is interpreted through it</div></div>
+          <div class="mech-arrow">→</div>
+          <div class="mech-step"><div class="mech-icon">⭐</div><div class="mech-label">UX Result</div><div class="mech-text">Great first impression forgives flaws later. Bad one? Nearly unrecoverable.</div></div>
+
+        {% elif bias.slug == 'recency-bias' %}
+          <div class="mech-step"><div class="mech-icon">✅</div><div class="mech-label">Trigger</div><div class="mech-text">19 smooth, well-designed steps in checkout</div></div>
+          <div class="mech-arrow">→</div>
+          <div class="mech-step"><div class="mech-icon">💥</div><div class="mech-label">Bias Kicks In</div><div class="mech-text">Final step crashes — error page, no confirmation email</div></div>
+          <div class="mech-arrow">→</div>
+          <div class="mech-step"><div class="mech-icon">🧠</div><div class="mech-label">UX Result</div><div class="mech-text">Memory = the crash. 19 great steps are overwritten. → 1★ review.</div></div>
+
+        {% elif bias.slug == 'implicit-bias' %}
+          <div class="mech-step"><div class="mech-icon">📊</div><div class="mech-label">Trigger</div><div class="mech-text">AI trained on 10 years of biased historical hiring data</div></div>
+          <div class="mech-arrow">→</div>
+          <div class="mech-step"><div class="mech-icon">🤖</div><div class="mech-label">Bias Kicks In</div><div class="mech-text">System learns "who gets hired" — encodes demographic patterns</div></div>
+          <div class="mech-arrow">→</div>
+          <div class="mech-step"><div class="mech-icon">⚖️</div><div class="mech-label">UX Result</div><div class="mech-text">Discrimination automated at scale — same resume, different scores</div></div>
+
+        {% elif bias.slug == 'sunk-cost-fallacy' %}
+          <div class="mech-step"><div class="mech-icon">💸</div><div class="mech-label">Trigger</div><div class="mech-text">User pays $99/year — uses the app 3 times</div></div>
+          <div class="mech-arrow">→</div>
+          <div class="mech-step"><div class="mech-icon">🧠</div><div class="mech-label">Bias Kicks In</div><div class="mech-text">Canceling feels like "wasting" the money already spent</div></div>
+          <div class="mech-arrow">→</div>
+          <div class="mech-step"><div class="mech-icon">🔄</div><div class="mech-label">UX Result</div><div class="mech-text">User renews for 3 years despite zero value — dark pattern wins</div></div>
+        {% endif %}
+      </div>
+
+      <!-- Short definition -->
+      <div class="definition-block">
+        <div class="def-label">📖 Definition</div>
+        <p class="def-text">{{ bias.name_it.definition }}</p>
+      </div>
+
+      <div class="rule-bar">
+        <strong>🔑 Ask yourself:</strong> {{ bias.name_it.rule | replace("RULE: ", "") }}
+      </div>
+
+      <div style="text-align:right;">
+        <button class="btn-next-step" style="width:auto; padding:0.75rem 2rem;" onclick="unlockStep(3)">Try a Practice Example →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════ STEP 3: PRACTICE ═══════════════════════ -->
+  <div class="step-panel" id="panel-3">
+    <div class="practice-layout">
+      <div class="practice-scenario">
+        <div class="practice-scenario-label">📋 New Scenario — Apply What You Learned</div>
+        <p>{{ bias.practice.scenario }}</p>
+      </div>
+      <p class="practice-question">{{ bias.practice.question }}</p>
+      <div class="options-list" id="optionsList">
+        {% for opt in bias.practice.options %}
+        <button class="option-btn" onclick="selectOption({{ loop.index0 }}, {{ bias.practice.answer }})">
+          <span class="opt-letter">{{ ['A','B','C','D'][loop.index0] }}</span>
+          <span>{{ opt }}</span>
+        </button>
+        {% endfor %}
+      </div>
+      <div class="feedback-box" id="feedbackBox">
+        <div class="feedback-result" id="feedbackResult"></div>
+        <p class="feedback-explanation" id="feedbackExplanation"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Nav -->
+  <div class="nav-btns">
+    {% if lesson_num > 1 %}
+    <a href="/learn/{{ lesson_num - 1 }}" class="btn-outline">← Previous</a>
+    {% else %}
+    <a href="/" class="btn-outline">← Home</a>
+    {% endif %}
+
+    {% if lesson_num < total %}
+    <a href="/learn/{{ lesson_num + 1 }}" class="btn-primary" id="nextBtn">Next Bias →</a>
+    {% else %}
+    <a href="/quiz/1" class="btn-primary" id="nextBtn">Take the Quiz →</a>
+    {% endif %}
+  </div>
+</main>
+
+<script>
+  const biasData = {{ bias_json | safe }};
+  let stepUnlocked = [true, false, false];
+  let answered = false;
+
+  function goStep(n) {
+    if (!stepUnlocked[n-1] && n !== 1) return;
+    document.querySelectorAll('.step-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.step-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('panel-' + n).classList.add('active');
+    document.getElementById('tab-' + n).classList.add('active');
+    updateProgress(n);
+  }
+
+  function unlockStep(n) {
+    stepUnlocked[n-1] = true;
+    const tab = document.getElementById('tab-' + n);
+    tab.classList.remove('locked');
+    tab.classList.add('unlocked');
+    goStep(n);
+    fetch('/learn/{{ lesson_num }}/leave', { method: 'POST' });
+  }
+
+  function updateProgress(step) {
+    const base = ({{ lesson_num - 1 }} / {{ total }}) * 100;
+    const stepBonus = ((step - 1) / 3) * (1 / {{ total }}) * 100;
+    document.getElementById('progressFill').style.width = (base + stepBonus) + '%';
+  }
+
+  function selectOption(selected, correct) {
+    if (answered) return;
+    answered = true;
+    const btns = document.querySelectorAll('.option-btn');
+    btns.forEach((btn, i) => {
+      btn.disabled = true;
+      if (i === correct) btn.classList.add('correct');
+      else if (i === selected) btn.classList.add('wrong');
+    });
+    const isCorrect = selected === correct;
+    const fb = document.getElementById('feedbackBox');
+    const fr = document.getElementById('feedbackResult');
+    const fe = document.getElementById('feedbackExplanation');
+    fb.classList.add('show');
+    fr.className = 'feedback-result ' + (isCorrect ? 'correct-text' : 'wrong-text');
+    fr.textContent = isCorrect ? '✓ Correct!' : '✗ Not quite — the correct answer is ' + ['A','B','C','D'][correct] + '.';
+    fe.textContent = biasData.practice.explanation;
+  }
+
+  fetch('/learn/{{ lesson_num }}/leave', { method: 'POST' });
+</script>
+</body>
+</html>

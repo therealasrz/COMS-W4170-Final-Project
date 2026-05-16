@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Results — Mind the Gap</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0D0F14;
+    --surface: #151820;
+    --surface2: #1C2030;
+    --border: #242836;
+    --text: #E8EAF0;
+    --muted: #6B7280;
+    --accent: #4ECDC4;
+    --accent-dim: #4ECDC422;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; min-height: 100vh; }
+  /* ── BACKGROUND CANVAS ── */
+  .bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+  .bg::after {
+    content: '';
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
+  .bg::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 40%, transparent 30%, rgba(13,15,20,0.65) 100%);
+    z-index: 1;
+  }
+  .orb { position: absolute; border-radius: 50%; filter: blur(120px); }
+  @keyframes orbA { 0%,100%{transform:translate(0,0) scale(1)} 50%{transform:translate(50px,45px) scale(1.1)} }
+  @keyframes orbB { 0%,100%{transform:translate(0,0) scale(1)} 50%{transform:translate(-45px,60px) scale(0.9)} }
+
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; height: 56px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 2rem;
+    background: rgba(13,15,20,0.92); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border); z-index: 100;
+  }
+  .nav-brand { font-family: 'DM Serif Display', serif; font-size: 1.1rem; color: var(--accent); text-decoration: none; }
+
+  main { position: relative; z-index: 1; padding: 80px 2rem 4rem; max-width: 820px; margin: 0 auto; }
+
+  /* ── Score Hero ── */
+  .score-hero {
+    text-align: center; padding: 3.5rem 2rem 2.5rem;
+    animation: fadeUp 0.5s ease;
+  }
+  .score-eyebrow { font-family: 'Space Mono', monospace; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.2em; color: var(--muted); margin-bottom: 1.5rem; }
+
+  /* Ring */
+  .ring-wrap { position: relative; display: inline-block; width: 150px; height: 150px; margin: 0 auto 1.5rem; }
+  .ring-wrap svg { transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: var(--border); stroke-width: 12; }
+  .ring-fill { fill: none; stroke: var(--accent); stroke-width: 12; stroke-linecap: round; stroke-dasharray: 377; transition: stroke-dashoffset 1.5s ease; }
+  .ring-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+  .ring-score { font-family: 'DM Serif Display', serif; font-size: 2.4rem; color: var(--accent); line-height: 1; }
+  .ring-denom { font-family: 'Space Mono', monospace; font-size: 0.68rem; color: var(--muted); text-transform: uppercase; margin-top: 0.2rem; }
+
+  .score-message { font-size: 1rem; color: var(--text); max-width: 440px; margin: 0 auto; line-height: 1.7; }
+
+  /* ── Grade bar ── */
+  .grade-bar {
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 4px solid var(--accent); border-radius: 8px;
+    padding: 1.1rem 1.4rem; text-align: center; margin-bottom: 2rem;
+    animation: fadeUp 0.5s ease 0.2s both;
+  }
+  .grade-label { font-family: 'Space Mono', monospace; font-size: 0.65rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.35rem; }
+  .grade-text { font-family: 'DM Serif Display', serif; font-size: 1.3rem; }
+
+  /* ── Bias score grid ── */
+  .bias-score-section { margin-bottom: 2rem; animation: fadeUp 0.5s ease 0.3s both; }
+  .section-title { font-family: 'DM Serif Display', serif; font-size: 1.3rem; margin-bottom: 1rem; }
+  .bias-score-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+  @media(max-width: 560px) { .bias-score-grid { grid-template-columns: repeat(2, 1fr); } }
+
+  .bias-score-card {
+    border-radius: 8px; padding: 0.8rem 0.9rem;
+    border: 1px solid; display: flex; flex-direction: column; gap: 0.3rem;
+  }
+  .bsc-top { display: flex; align-items: center; gap: 0.4rem; }
+  .bsc-icon { font-size: 1.2rem; }
+  .bsc-name { font-family: 'Space Mono', monospace; font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.05em; line-height: 1.3; }
+  .bsc-result { font-family: 'Space Mono', monospace; font-size: 0.7rem; font-weight: 700; }
+
+  /* ── Answer review ── */
+  .review-section { animation: fadeUp 0.5s ease 0.4s both; }
+  .review-list { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 1rem; }
+  .review-item {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.9rem 1.1rem;
+    display: grid; grid-template-columns: 1.8rem 1fr; gap: 0.7rem; align-items: start;
+  }
+  .review-icon { font-size: 1rem; margin-top: 0.05rem; }
+  .review-qnum { font-family: 'Space Mono', monospace; font-size: 0.6rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.2rem; }
+  .review-scenario { font-size: 0.8rem; color: var(--muted); line-height: 1.5; margin-bottom: 0.4rem; }
+  .review-answer { font-size: 0.83rem; }
+  .review-answer.ok { color: #16a34a; }
+  .review-answer.err { color: #dc2626; }
+  .review-correct { font-size: 0.8rem; color: var(--muted); margin-top: 0.15rem; }
+
+  /* ── CTA ── */
+  .cta-row { display: flex; gap: 0.8rem; justify-content: center; margin-top: 2.5rem; flex-wrap: wrap; animation: fadeUp 0.5s ease 0.5s both; }
+  .btn-primary { background: var(--accent); color: #0D0F14; border: none; border-radius: 6px; padding: 0.85rem 1.8rem; font-family: 'Space Mono', monospace; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; cursor: pointer; text-decoration: none; display: inline-block; transition: transform 0.15s; }
+  .btn-primary:hover { transform: translateY(-1px); }
+  .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: 6px; padding: 0.85rem 1.8rem; font-family: 'Space Mono', monospace; font-size: 0.76rem; text-transform: uppercase; cursor: pointer; text-decoration: none; display: inline-block; transition: all 0.2s; }
+  .btn-outline:hover { border-color: var(--text); color: var(--text); }
+
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<div class="bg">
+  <div class="orb" style="width:700px;height:700px;top:-200px;right:-200px;background:radial-gradient(circle,#4ECDC430 0%,transparent 65%);animation:orbA 22s ease-in-out infinite;"></div>
+  <div class="orb" style="width:500px;height:500px;bottom:-150px;left:-100px;background:radial-gradient(circle,#4ECDC418 0%,transparent 65%);animation:orbB 27s ease-in-out infinite;animation-delay:-13s;"></div>
+  <div class="orb" style="width:350px;height:350px;top:40%;left:40%;background:radial-gradient(circle,#F7B73114 0%,transparent 65%);animation:orbA 32s ease-in-out infinite;animation-delay:-7s;"></div>
+</div>
+
+<nav>
+  <a href="/" class="nav-brand">Mind the Gap</a>
+</nav>
+
+<main>
+  <!-- Score Hero -->
+  <div class="score-hero">
+    <p class="score-eyebrow">Lesson Complete · Quiz Results</p>
+
+    <div class="ring-wrap">
+      <svg width="150" height="150" viewBox="0 0 150 150">
+        <circle class="ring-bg" cx="75" cy="75" r="60"/>
+        <circle class="ring-fill" id="ringFill" cx="75" cy="75" r="60" stroke-dashoffset="377"/>
+      </svg>
+      <div class="ring-label">
+        <span class="ring-score">{{ score }}</span>
+        <span class="ring-denom">out of {{ total }}</span>
+      </div>
+    </div>
+
+    <p class="score-message" id="scoreMessage"></p>
+  </div>
+
+  <!-- Grade bar -->
+  <div class="grade-bar">
+    <div class="grade-label">Your Performance</div>
+    <div class="grade-text" id="gradeText"></div>
+  </div>
+
+  <!-- Per-bias result cards -->
+  <div class="bias-score-section">
+    <h2 class="section-title">Bias by Bias</h2>
+    <div class="bias-score-grid" id="biasScoreGrid">
+      <!-- Filled by JS -->
+    </div>
+  </div>
+
+  <!-- Answer Review -->
+  <div class="review-section">
+    <h2 class="section-title">Question Review</h2>
+    <div class="review-list">
+      {% for d in details %}
+      <div class="review-item">
+        <div class="review-icon">{{ '✅' if d.correct else '❌' }}</div>
+        <div>
+          <div class="review-qnum">Question {{ d.question_num }}</div>
+          <div class="review-scenario">{{ d.scenario }}</div>
+          {% if d.correct %}
+            <div class="review-answer ok">✓ {{ d.selected_text }}</div>
+          {% else %}
+            <div class="review-answer err">✗ Your answer: {{ d.selected_text }}</div>
+            <div class="review-correct">→ Correct: {{ d.correct_text }}</div>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- CTA -->
+  <div class="cta-row">
+    <a href="/" class="btn-primary">← Restart Lesson</a>
+    <a href="/quiz/1" class="btn-outline">Retake Quiz</a>
+  </div>
+</main>
+
+<script>
+  const score = {{ score }};
+  const total = {{ total }};
+  const pct = score / total;
+
+  // Quiz question → bias mapping (order matches QUIZ_QUESTIONS in app.py)
+  const BIAS_INFO = [
+    { name: 'Confirmation Bias',    icon: '🔍', color: '#4ECDC4' },
+    { name: 'False Consensus',      icon: '👥', color: '#F7B731' },
+    { name: 'Recency Bias',         icon: '⏱️', color: '#FD7272' },
+    { name: 'Sunk Cost Fallacy',    icon: '💸', color: '#E17055' },
+    { name: 'Implicit Bias',        icon: '🧠', color: '#55EFC4' },
+    { name: 'Primacy Bias',         icon: '1️⃣', color: '#A29BFE' },
+  ];
+
+  // Results per question from server
+  const details = [
+    {% for d in details %}
+    { correct: {{ 'true' if d.correct else 'false' }} },
+    {% endfor %}
+  ];
+
+  // Build per-bias result cards
+  const grid = document.getElementById('biasScoreGrid');
+  BIAS_INFO.forEach((bias, i) => {
+    const correct = details[i] ? details[i].correct : false;
+    const card = document.createElement('div');
+    card.className = 'bias-score-card';
+    card.style.borderColor = correct ? '#16a34a' : '#dc262655';
+    card.style.background = correct ? '#16a34a11' : '#dc262611';
+    card.innerHTML = `
+      <div class="bsc-top">
+        <span class="bsc-icon">${bias.icon}</span>
+        <span class="bsc-name" style="color:${bias.color}">${bias.name}</span>
+      </div>
+      <span class="bsc-result" style="color:${correct ? '#16a34a' : '#dc2626'}">${correct ? '✓ Got it' : '✗ Missed'}</span>
+    `;
+    grid.appendChild(card);
+  });
+
+  // Animate ring
+  setTimeout(() => {
+    const ring = document.getElementById('ringFill');
+    const circumference = 377;
+    ring.style.strokeDashoffset = circumference - (pct * circumference);
+    if (pct >= 0.83) ring.style.stroke = '#4ECDC4';
+    else if (pct >= 0.5) ring.style.stroke = '#F7B731';
+    else ring.style.stroke = '#FD7272';
+  }, 200);
+
+  // Grade & message
+  const gradeEl = document.getElementById('gradeText');
+  const msgEl = document.getElementById('scoreMessage');
+
+  if (pct === 1) {
+    gradeEl.textContent = '🎯 Perfect — Bias Detective';
+    msgEl.textContent = "You identified every bias flawlessly. You're ready to audit real-world UX for cognitive traps.";
+    gradeEl.style.color = '#4ECDC4';
+  } else if (pct >= 0.83) {
+    gradeEl.textContent = '⭐ Excellent — Sharp Observer';
+    msgEl.textContent = "Strong work! You caught most of the patterns. Review the one you missed and you'll be spotting these instantly.";
+    gradeEl.style.color = '#4ECDC4';
+  } else if (pct >= 0.67) {
+    gradeEl.textContent = '👍 Good — Developing Awareness';
+    msgEl.textContent = "You're building solid bias-detection instincts. A second pass through the lessons will sharpen your recognition.";
+    gradeEl.style.color = '#F7B731';
+  } else if (pct >= 0.5) {
+    gradeEl.textContent = '📚 Getting There — Keep Practicing';
+    msgEl.textContent = "You've grasped some patterns — the tricky ones are still hiding from you. Try the lessons again with the rules in mind.";
+    gradeEl.style.color = '#F7B731';
+  } else {
+    gradeEl.textContent = '🔄 Keep Learning — Try Again';
+    msgEl.textContent = "These biases are subtle — that's what makes them dangerous! Go back through the lessons and try again.";
+    gradeEl.style.color = '#FD7272';
+  }
+</script>
+</body>
+</html>
